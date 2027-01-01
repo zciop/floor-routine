@@ -244,6 +244,41 @@
     .routine-action{font-size:14px}
     .stat .v{font-size:26px}
   }
+
+  /* ── Month calendar + presets (v2) ─── */
+  .cal-nav{display:flex;align-items:center;gap:6px}
+  .cal-nav-btn{width:30px;height:30px;border-radius:10px;background:var(--bg);font-size:17px;font-weight:800;color:var(--ink-soft);display:grid;place-items:center;transition:background-color .2s ease}
+  .cal-nav-btn:hover{background:var(--bg-deep);color:var(--ink)}
+  .cal-nav-btn:disabled{opacity:.35;cursor:default}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+  .cal-dow{font-size:11.5px;font-weight:700;color:var(--ink-faint);text-align:center;padding-bottom:2px}
+  .cal-dow.sun{color:#B5657A}
+  .cal-cell{aspect-ratio:1/1;border-radius:12px;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:var(--ink-faint);position:relative;line-height:1.1}
+  .cal-cell.blank{background:transparent}
+  .cal-cell.future{opacity:.45}
+  .cal-cell.today{outline:2px solid var(--ink);outline-offset:1px}
+  .cal-cell.lv-full{background:#D9EBDD;color:#2E5E44}
+  .cal-cell.lv-half{background:#FBE6C4;color:#7C5214}
+  .cal-cell.lv-min{background:#F5D6DD;color:#7A3A4C}
+  .cal-cell .cal-pct{font-size:9.5px;font-weight:700;letter-spacing:-.02em;opacity:.9}
+  .cal-summary{margin-top:12px;font-size:13px;color:var(--ink-soft);font-weight:600;line-height:1.5}
+  .cal-summary b{color:var(--ink);font-weight:800}
+  .add-row{display:flex;gap:8px;margin-top:14px}
+  .add-row .add-btn{margin-top:0;flex:1 1 auto;width:auto;min-width:0}
+  .add-btn.preset-btn{flex:0 0 auto;padding-left:16px;padding-right:16px;border-style:solid;border-color:var(--line);background:var(--card);color:var(--energy-ink)}
+  .preset-modal{max-width:560px;max-height:86vh;overflow:auto}
+  .preset-list{display:flex;flex-direction:column;gap:10px}
+  .preset-item{border-radius:18px;background:var(--bg);padding:14px 16px}
+  .preset-item h4{font-size:16.5px;font-weight:800;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
+  .preset-item p{font-size:13.5px;color:var(--ink-soft);margin-top:3px}
+  .preset-routines{font-size:12.5px;color:var(--ink-faint);margin-top:6px;line-height:1.5}
+  .preset-actions{display:flex;gap:8px;margin-top:10px}
+  .preset-actions .btn-soft{flex:1;min-height:42px;padding:9px 12px;font-size:14px}
+  .preset-actions .btn-primary{flex:1;min-height:42px;padding:9px 12px;font-size:14px}
+  @media (max-width:820px){
+    .cal-cell{font-size:12px;border-radius:10px}
+    .cal-cell .cal-pct{font-size:8.5px}
+  }
 </style>
 </head>
 <body data-energy="half">
@@ -293,7 +328,10 @@
         <span class="hint" id="levelHint"></span>
       </div>
       <div class="routines" id="routineList"></div>
-      <button class="add-btn" id="addBtn" type="button">＋ 새 루틴 추가</button>
+      <div class="add-row">
+        <button class="add-btn" id="addBtn" type="button">＋ 새 루틴 추가</button>
+        <button class="add-btn preset-btn" id="presetBtn" type="button">✨ 프리셋</button>
+      </div>
     </section>
 
     <aside class="side">
@@ -329,6 +367,19 @@
           <span><i style="background:#F5D6DD"></i>방전</span>
           <span><i style="background:#F3EBDD"></i>기록 없음</span>
         </div>
+      </section>
+
+      <section class="panel" aria-labelledby="calTitle">
+        <div class="panel-head">
+          <h2 id="calTitle">월간 달력</h2>
+          <div class="cal-nav">
+            <button type="button" class="cal-nav-btn" id="calPrev" aria-label="이전 달">‹</button>
+            <span class="hint" id="calLabel"></span>
+            <button type="button" class="cal-nav-btn" id="calNext" aria-label="다음 달">›</button>
+          </div>
+        </div>
+        <div class="cal-grid" id="monthCal" role="grid" aria-label="월간 달성 달력"></div>
+        <p class="cal-summary" id="calSummary"></p>
       </section>
 
       <section class="panel" aria-labelledby="backupTitle">
@@ -543,6 +594,17 @@ transition:border-color .15s ease,background .15s ease,transform .12s ease;-webk
       <button type="submit" class="btn-primary" id="saveBtn">저장</button>
     </div>
   </form>
+</div>
+
+<!-- 루틴 프리셋 모달 -->
+<div class="overlay" id="presetOverlay" role="dialog" aria-modal="true" aria-labelledby="presetTitle">
+  <div class="modal preset-modal">
+    <h3 id="presetTitle">루틴 프리셋으로 채우기</h3>
+    <div class="preset-list" id="presetList"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" id="presetClose">닫기</button>
+    </div>
+  </div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -786,11 +848,184 @@ transition:border-color .15s ease,background .15s ease,transform .12s ease;-webk
     }
   }
 
+  /* ── 루틴 프리셋 (v2) ── */
+  var PRESETS = [
+    { key:'recovery', name:'회복기 · 최소선 5', emoji:'🩹', desc:'아프거나 번아웃인 날, 해내는 것보다 끊기지 않는 게 목표일 때',
+      routines:[
+        { id:'p-rec-1', name:'물 마시기', full:'물 8잔', half:'물 4잔', min:'한 모금' },
+        { id:'p-rec-2', name:'커튼 열기', full:'창문 열고 10분 환기', half:'커튼 열기', min:'커튼 한쪽만 열기' },
+        { id:'p-rec-3', name:'씻기', full:'샤워하고 옷 갈아입기', half:'세수만 하기', min:'이 닦기' },
+        { id:'p-rec-4', name:'햇빛·산책', full:'20분 산책', half:'현관 앞 5분', min:'현관문 열고 밖 보기' },
+        { id:'p-rec-5', name:'한 줄 기록', full:'일기 5줄', half:'오늘 한 일 한 줄', min:'머릿속 한 줄 떠올리기' }
+      ]},
+    { key:'office', name:'출근형 · 아침 5', emoji:'⏰', desc:'오전에 흐트러지지 않게, 작은 아침 루틴 다섯 개',
+      routines:[
+        { id:'p-off-1', name:'기상 직후', full:'일어나 물 한 잔 + 스트레칭', half:'일어나 물 한 잔', min:'눈 뜨고 발 컨디션 확인' },
+        { id:'p-off-2', name:'아침 한 끼', full:'간단하게라도 챙겨 먹기', half:'우유·과일 하나', min:'물 한 모금' },
+        { id:'p-off-3', name:'가방 챙기기', full:'충전·지갑·핵심 3가지 확인', half:'핵심 2가지만 확인', min:'지갑만 챙기기' },
+        { id:'p-off-4', name:'출근 준비', full:'10분 미리 끝내고 여유 있게 나가기', half:'5분 먼저 나가기', min:'지각만 안 하기' },
+        { id:'p-off-5', name:'하루 세 줄', full:'일기 3줄 쓰기', half:'오늘 장면 한 줄', min:'오늘 한 가지 떠올리기' }
+      ]},
+    { key:'student', name:'시험 기간 · 집중 5', emoji:'📚', desc:'공부량이 아니라 방향을 보는 시험 기간 최소선',
+      routines:[
+        { id:'p-stu-1', name:'책상 펴기', full:'책상 정리하고 교재 펼치기', half:'교재만 꺼내기', min:'가방 열기' },
+        { id:'p-stu-2', name:'집중 블록', full:'50분 집중 2블록', half:'25분 1블록', min:'타이머 10분' },
+        { id:'p-stu-3', name:'오답 확인', full:'오답 3개 복습', half:'오답 1개 복습', min:'어제 틀린 과목 기억해 내기' },
+        { id:'p-stu-4', name:'물 마시기', full:'물 8잔', half:'물 4잔', min:'한 모금' },
+        { id:'p-stu-5', name:'폰 멀리', full:'공부하는 동안 폰 다른 방에 두기', half:'1블록만 폰 무음', min:'폰 무음으로만 두기' }
+      ]},
+    { key:'adhd', name:'ADHD · 시작만 5', emoji:'🧩', desc:'시작이 제일 어려운 날 — 2분만 하도록 낮춘 최소선',
+      routines:[
+        { id:'p-adh-1', name:'할 일 1개 적기', full:'오늘 할 일 3개 적기', half:'할 일 1개 적기', min:'머릿속 하나 고르기' },
+        { id:'p-adh-2', name:'2분 시작', full:'집안일 하나 끝내기', half:'2분만 손대기', min:'그 물건 바라보기' },
+        { id:'p-adh-3', name:'타이머 10분', full:'타이머 25분 집중', half:'타이머 10분', min:'타이머 2분 켜기' },
+        { id:'p-adh-4', name:'물 마시기', full:'물 8잔', half:'물 4잔', min:'한 모금' },
+        { id:'p-adh-5', name:'책상 위 3개', full:'책상 위 10개 치우기', half:'3개 치우기', min:'컵 하나 놓기' }
+      ]},
+    { key:'night', name:'야간 루틴 · 마무리 5', emoji:'🌙', desc:'내일의 나를 위해 10분만 정리하는 저녁 루틴',
+      routines:[
+        { id:'p-nit-1', name:'내일 할 일', full:'내일 할 일 3개 적기', half:'내일 할 일 1개 적기', min:'한 가지 떠올리기' },
+        { id:'p-nit-2', name:'세수', full:'샤워하고 씻기', half:'세수하기', min:'이 닦기' },
+        { id:'p-nit-3', name:'폰 멀리', full:'폰 충전을 침대 밖에 두기', half:'폰 무음으로만', min:'알람만 켜기' },
+        { id:'p-nit-4', name:'미룬 일 1개', full:'미뤄 둔 일 2개 끝내기', half:'미뤄 둔 일 1개만', min:'가장 급한 것 하나 고르기' },
+        { id:'p-nit-5', name:'감사 한 줄', full:'감사한 일 3개 적기', half:'감사한 일 1개 적기', min:'오늘 좋았던 순간 떠올리기' }
+      ]}
+  ];
+
+  /* ── 월간 스트릭 달력 (v2) ── */
+  var calYM = today.slice(0, 7); // 'YYYY-MM'
+  function monthDateStr(y, m, d){ return y + '-' + String(m).padStart(2,'0') + '-' + String(d).padStart(2,'0'); }
+
+  function renderCalendar(){
+    var grid = $('monthCal');
+    if(!grid) return;
+    var parts = calYM.split('-').map(Number);
+    var y = parts[0], m = parts[1];
+    var first = new Date(y, m - 1, 1);
+    var daysInMonth = new Date(y, m, 0).getDate();
+    var offset = first.getDay();
+    $('calLabel').textContent = y + '년 ' + m + '월';
+    var canNext = calYM < today.slice(0, 7);
+    $('calNext').disabled = !canNext;
+    grid.innerHTML = '';
+    DOW.forEach(function(dw, i){
+      var h = document.createElement('div');
+      h.className = 'cal-dow' + (i === 0 ? ' sun' : '');
+      h.textContent = dw;
+      grid.appendChild(h);
+    });
+    for(var b=0; b<offset; b++){
+      var blank = document.createElement('div');
+      blank.className = 'cal-cell blank';
+      grid.appendChild(blank);
+    }
+    var doneDays = 0, elapsed = 0, run = 0, best = 0, rateSum = 0;
+    for(var d=1; d<=daysInMonth; d++){
+      var key = monthDateStr(y, m, d);
+      var cell = document.createElement('div');
+      var r = state.history[key];
+      var cnt = countFor(key);
+      var pct = pctFor(key);
+      var lv = 'none';
+      if(cnt > 0 && r && r.energy && LEVELS[r.energy]) lv = r.energy;
+      var cls = 'cal-cell lv-' + lv;
+      if(key === today) cls += ' today';
+      if(key > today) cls += ' future';
+      cell.className = cls;
+      cell.setAttribute('data-date', key);
+      cell.setAttribute('role', 'gridcell');
+      var day = document.createElement('span');
+      day.textContent = String(d);
+      cell.appendChild(day);
+      if(cnt > 0){
+        var p = document.createElement('span');
+        p.className = 'cal-pct';
+        p.textContent = pct + '%';
+        cell.appendChild(p);
+      }
+      cell.title = m + '월 ' + d + '일 · ' + (cnt > 0 ? (LEVELS[lv].label + ' · ' + pct + '%') : '기록 없음');
+      grid.appendChild(cell);
+      if(key <= today){
+        elapsed++;
+        if(cnt > 0){
+          doneDays++; rateSum += pct; run++; if(run > best) best = run;
+        } else { run = 0; }
+      }
+    }
+    var avg = doneDays ? Math.round(rateSum / doneDays) : 0;
+    var sum = $('calSummary');
+    if(sum){
+      sum.innerHTML = '이번 달 <b>' + doneDays + '일</b> 실천 · 가장 긴 연속 <b>' + best + '일</b> · 실천한 날 평균 달성률 <b>' + avg + '%</b>';
+    }
+  }
+
+  /* ── 프리셋 모달 (v2) ── */
+  function openPresetModal(){
+    var list = $('presetList');
+    list.innerHTML = '';
+    PRESETS.forEach(function(p){
+      var item = document.createElement('div');
+      item.className = 'preset-item';
+      item.setAttribute('data-preset', p.key);
+      var h = document.createElement('h4');
+      h.textContent = p.emoji + ' ' + p.name;
+      var desc = document.createElement('p');
+      desc.textContent = p.desc;
+      var rl = document.createElement('div');
+      rl.className = 'preset-routines';
+      rl.textContent = p.routines.map(function(r){ return r.name; }).join(' · ');
+      var acts = document.createElement('div');
+      acts.className = 'preset-actions';
+      var addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'btn-soft';
+      addBtn.setAttribute('data-preset-act', 'add');
+      addBtn.setAttribute('data-preset-key', p.key);
+      addBtn.textContent = '추가하기';
+      var repBtn = document.createElement('button');
+      repBtn.type = 'button';
+      repBtn.className = 'btn-primary';
+      repBtn.setAttribute('data-preset-act', 'replace');
+      repBtn.setAttribute('data-preset-key', p.key);
+      repBtn.textContent = '이 프리셋으로 바꾸기';
+      acts.appendChild(addBtn);
+      acts.appendChild(repBtn);
+      item.appendChild(h);
+      item.appendChild(desc);
+      item.appendChild(rl);
+      item.appendChild(acts);
+      list.appendChild(item);
+    });
+    $('presetOverlay').classList.add('open');
+  }
+  function closePresetModal(){ $('presetOverlay').classList.remove('open'); }
+  function applyPreset(key, mode){
+    var p = PRESETS.filter(function(x){ return x.key === key; })[0];
+    if(!p) return;
+    if(mode === 'replace'){
+      state.routines = p.routines.map(function(r){ return { id:r.id, name:r.name, full:r.full, half:r.half, min:r.min }; });
+      // 오늘 완료 목록에서 사라진 루틴 id 정리
+      rec.done = rec.done.filter(function(id){ return state.routines.some(function(r){ return r.id === id; }); });
+      toast('“' + p.name + '” 프리셋으로 루틴을 바꿨어요');
+    } else {
+      var added = 0;
+      p.routines.forEach(function(r){
+        var dup = state.routines.some(function(x){ return x.name === r.name; });
+        if(!dup){ state.routines.push({ id:r.id, name:r.name, full:r.full, half:r.half, min:r.min }); added++; }
+      });
+      toast(added ? '프리셋 루틴 ' + added + '개를 추가했어요' : '이미 같은 루틴이 모두 있어요');
+    }
+    save();
+    closePresetModal();
+    renderAll();
+  }
+
   function renderAll(){
     renderEnergy();
     renderRoutines();
     renderStats();
     renderHeatmap();
+    renderCalendar();
   }
 
   function toggleDone(id){
@@ -801,12 +1036,37 @@ transition:border-color .15s ease,background .15s ease,transform .12s ease;-webk
     renderRoutines();
     renderStats();
     renderHeatmap();
+    renderCalendar();
     if(idx === -1 && state.routines.length && rec.done.length === state.routines.length){
       toast('오늘 루틴 모두 완료! 정말 잘했어요 🎉');
     } else if(idx === -1 && calcStreak() > 1 && rec.done.length === 1 && rec.energy === 'min'){
       toast('최소선 완료 — 연속 기록이 이어졌어요');
     }
   }
+
+  // ── Month calendar nav & preset modal (v2) ──
+  $('calPrev').addEventListener('click', function(){
+    var p = calYM.split('-').map(Number);
+    var d = new Date(p[0], p[1] - 2, 1);
+    calYM = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2,'0');
+    renderCalendar();
+  });
+  $('calNext').addEventListener('click', function(){
+    if(calYM >= today.slice(0, 7)) return;
+    var p = calYM.split('-').map(Number);
+    var d = new Date(p[0], p[1], 1);
+    calYM = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2,'0');
+    renderCalendar();
+  });
+  $('presetBtn').addEventListener('click', openPresetModal);
+  $('presetClose').addEventListener('click', closePresetModal);
+  $('presetOverlay').addEventListener('click', function(ev){ if(ev.target === $('presetOverlay')) closePresetModal(); });
+  $('presetOverlay').addEventListener('click', function(ev){
+    var b = ev.target.closest ? ev.target.closest('[data-preset-act]') : null;
+    if(!b) return;
+    applyPreset(b.getAttribute('data-preset-key'), b.getAttribute('data-preset-act'));
+  });
+  document.addEventListener('keydown', function(ev){ if(ev.key === 'Escape' && $('presetOverlay').classList.contains('open')) closePresetModal(); });
 
   // ── Energy switch ──
   var energyBtns = document.querySelectorAll('.energy-btn');
@@ -914,6 +1174,7 @@ transition:border-color .15s ease,background .15s ease,transform .12s ease;-webk
         if(!rec.energy || !LEVELS[rec.energy]) rec.energy = 'half';
         if(!Array.isArray(rec.done)) rec.done = [];
         save();
+        calYM = today.slice(0, 7);
         renderAll();
         toast('백업을 불러왔어요 (' + cleaned.length + '개 루틴)');
       } catch(err){
@@ -933,6 +1194,7 @@ transition:border-color .15s ease,background .15s ease,transform .12s ease;-webk
       if(!rec.energy || !LEVELS[rec.energy]) rec.energy = 'half';
       if(!Array.isArray(rec.done)) rec.done = [];
       save();
+      calYM = today.slice(0, 7);
       renderHeader();
       renderAll();
     }
